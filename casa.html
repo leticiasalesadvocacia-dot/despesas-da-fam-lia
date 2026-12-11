@@ -532,11 +532,11 @@ h+=`<div class="bar-wrap"><div class="bar-top"><span>${ds.length} lançamento${d
 <b class="${Math.abs(falta)<0.05?'pos':''}">${falta>0.05?'falta '+br(falta):Math.abs(falta)<0.05?'fechado':'excede '+br(-falta)}</b></div>
 <div class="bar"><i style="width:${pct}%"></i></div></div>`;
 h+=`<div class="btns"><button class="act" onclick="novaCompra('${c.id}')">Nova compra</button><button class="act" onclick="abrePrint('${c.id}')">Ler print</button><button class="act" onclick="colarLista('${c.id}')">Colar lista</button></div>`;
-if(ds.length)h+=`<div class="btns" style="padding-top:0"><button class="act" onclick="verLancamentos('${c.id}')">Ver os ${ds.length} lançamentos</button></div>`;
+h+=`<div class="btns" style="padding-top:0">${ds.length?`<button class="act" onclick="verLancamentos('${c.id}')">Ver os ${ds.length} lançamentos</button>`:''}<button class="act" onclick="relatorio('${c.id}')">Relatório</button></div>`;
 h+='</div>';
 });
 const nr=recs().filter(r=>!r.fim||r.fim>=ym(new Date())).length;
-h+=`<div class="foot"><button onclick="listaRec()">Compras recorrentes${nr?` (${nr})`:''}</button></div>`;
+h+=`<div class="foot"><button onclick="relatorio()">Relatório de todos os cartões</button> · <button onclick="listaRec()">Compras recorrentes${nr?` (${nr})`:''}</button></div>`;
 return h;
 }
 
@@ -844,6 +844,41 @@ salva();fecha();render();toast(msg);
 
 /* ---------- lançamentos: ver, editar, excluir ---------- */
 function pillsLanc(d){return (d.pt?` <span class="pill p-parc">${d.pa}/${d.pt}</span>`:'')+(d.rec?` <span class="pill p-parc">↻ mensal</span>`:'')}
+/* ---------- relatório dos lançamentos (texto para copiar/compartilhar) ---------- */
+function textoRelCartao(c){
+const ds=despesasCartao(c.id).slice().sort((a,b)=>(a.data||'').localeCompare(b.data||'')||a.desc.localeCompare(b.desc));
+const lanc=r2(ds.reduce((s,d)=>s+d.valor,0)),fat=valorConta(c),falta=r2(fat-lanc);
+let t=`CARTÃO ${c.nome.toUpperCase()} · fatura de ${nomeMes(comp)} (vence ${vencEm(c,comp)})\n`;
+t+=`Valor da fatura no app: ${brc(fat)}\n`;
+t+=`Lançado: ${brc(lanc)} em ${ds.length} lançamento${ds.length===1?'':'s'}`;
+t+=Math.abs(falta)<0.05?' · fechado\n':falta>0?` · falta ${brc(falta)}\n`:` · excede ${brc(-falta)}\n`;
+if(ds.length){t+='\n';ds.forEach(d=>{
+const dt=d.data?d.data.slice(8)+'/'+d.data.slice(5,7):'--/--';
+const ext=[d.pt?`${d.pa}/${d.pt}`:'',d.rec?'recorrente':''].filter(Boolean).join(', ');
+t+=`${dt}  ${d.desc}${ext?` (${ext})`:''}  ${br(d.valor)}  [${d.cat}]\n`;});}
+else t+='\n(nenhum lançamento)\n';
+return t;
+}
+function relatorio(cid){
+const cs=cid?[cartao(cid)].filter(Boolean):contasOrd().filter(c=>c.tipo==='cartao');
+let t=`RELATÓRIO DOS CARTÕES · ${nomeMes(comp)}\nGerado em ${new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}\n\n`;
+t+=cs.map(textoRelCartao).join('\n————————————\n\n');
+if(cs.length>1){const f=cs.reduce((s,c)=>s+valorConta(c),0),l=cs.reduce((s,c)=>s+despesasCartao(c.id).reduce((x,d)=>x+d.valor,0),0);
+t+=`\n————————————\nTOTAL: faturas ${brc(f)} · lançado ${brc(l)}\n`;}
+REL=t;
+abre('Relatório'+(cid?' · '+cs[0].nome:''),`
+<div class="hint" style="margin-top:0">Fatura de ${nomeMes(comp)}. Para outro mês, troque o mês no topo e gere de novo.</div>
+<textarea id="relTxt" readonly style="min-height:320px;font-size:12px">${esc(t)}</textarea>
+<div class="btns" style="padding:14px 0 4px">${navigator.share?'<button class="act pri" onclick="compartilhaRel()">Compartilhar</button>':''}<button class="act${navigator.share?'':' pri'}" onclick="copiaRel(this)">Copiar texto</button></div>`);
+}
+let REL='';
+function copiaRel(btn){
+const ok=()=>{btn.textContent='Copiado ✓';setTimeout(()=>btn.textContent='Copiar texto',1800)};
+if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(REL).then(ok).catch(()=>{const x=$('relTxt');x.select();document.execCommand('copy');ok()});
+else{const x=$('relTxt');x.select();document.execCommand('copy');ok()}
+}
+function compartilhaRel(){navigator.share({title:'Relatório dos cartões',text:REL}).catch(()=>{})}
+
 function verLancamentos(cid){
 const ds=despesasCartao(cid).slice().sort((a,b)=>(b.data||'').localeCompare(a.data||'')||b.valor-a.valor);
 let h='<div class="prev">';
